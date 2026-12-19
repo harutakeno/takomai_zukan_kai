@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>たこまい生き物図鑑 | 多古米グランプリ連動プロトタイプ</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Inter / Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* 横スクロールバーを隠す */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* シルエット変換用フィルタ */
+    .silhouette-svg {
+      filter: brightness(0) saturate(100%) opacity(0.86);
+    }
+    @keyframes scanLine {
+      0% { top: 8%; opacity: 0.9; }
+      50% { top: 86%; opacity: 1; }
+      100% { top: 8%; opacity: 0.9; }
+    }
+    .animate-scan-line {
+      animation: scanLine 1.1s ease-in-out infinite;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92) translateY(8px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: popIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-stone-200/90 text-stone-800 min-h-screen flex flex-col items-center justify-center p-0 sm:p-4">
+
+  <!-- PC表示時のモード切り替えバー（スマホでは非表示にして本物のアプリ風に表示） -->
+  <div id="mode-bar" class="hidden sm:flex mb-3 bg-white/95 backdrop-blur border border-stone-300 shadow-sm rounded-full p-1 items-center gap-1 z-30">
+    <button
+      id="btn-mode-single"
+      onclick="setViewMode('single')"
+      class="px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition bg-green-700 text-white shadow-sm"
+    >
+      <span>📱 1画面操作モード</span>
+    </button>
+    <button
+      id="btn-mode-showcase"
+      onclick="setViewMode('showcase')"
+      class="px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition text-stone-600 hover:bg-stone-100"
+    >
+      <span>🖼️ 資料用4画面一覧（スクショ用）</span>
+    </button>
+  </div>
+
+  <!-- メインコンテナ -->
+  <div id="app-root" class="w-full flex items-center justify-center"></div>
+
+  <!-- 詳細モーダルコンテナ -->
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-stone-900/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"></div>
+
+  <!-- トースト通知コンテナ -->
+  <div id="toast-root" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-[340px] pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. カスタムSVGアイコン（Lucide風）
+    // =========================================================================
+    const ICONS = {
+      home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+      book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+      camera: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
+      trophy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+      trophyNav: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+      pin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
+      check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+      alert: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+      close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+    };
+
+    // =========================================================================
+    // 2. 生き物専用カスタムSVGアート（発見時カラー／未発見時シルエット）
+    // =========================================================================
+    function getCreatureSvg(type, isSilhouette = false, sizeClass = 'w-14 h-14') {
+      const cls = `${sizeClass} ${isSilhouette ? 'silhouette-svg' : ''}`;
+      switch (type) {
+        case 'tonosamagaeru':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M22 65 Q10 75 18 85 L32 82" fill="none" stroke="#15803D" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M78 65 Q90 75 82 85 L68 82" fill="none" stroke="#15803D" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <ellipse cx="50" cy="58" rx="26" ry="24" fill="#22C55E"/>
+            <path d="M50 35 L50 80" stroke="#DCFCE7" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="38" cy="55" r="3.5" fill="#14532D"/><circle cx="62" cy="55" r="3.5" fill="#14532D"/>
+            <circle cx="36" cy="68" r="3" fill="#14532D"/><circle cx="64" cy="68" r="3" fill="#14532D"/>
+            <circle cx="37" cy="34" r="8" fill="#22C55E"/><circle cx="63" cy="34" r="8" fill="#22C55E"/>
+            <circle cx="37" cy="33" r="4.5" fill="#FEF08A"/><circle cx="63" cy="33" r="4.5" fill="#FEF08A"/>
+            <circle cx="37" cy="33" r="2.2" fill="#0F172A"/><circle cx="63" cy="33" r="2.2" fill="#0F172A"/>
+            <path d="M30 62 L24 78 M70 62 L76 78" stroke="#16A34A" stroke-width="5" stroke-linecap="round"/>
+          </svg>`;
+        case 'amagaeru':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M26 66 Q16 74 22 83 L34 80" fill="none" stroke="#65A30D" stroke-width="6" stroke-linecap="round"/>
+            <path d="M74 66 Q84 74 78 83 L66 80" fill="none" stroke="#65A30D" stroke-width="6" stroke-linecap="round"/>
+            <ellipse cx="50" cy="58" rx="22" ry="20" fill="#84CC16"/>
+            <path d="M28 42 L40 46" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+            <path d="M72 42 L60 46" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="38" cy="37" r="7" fill="#84CC16"/><circle cx="62" cy="37" r="7" fill="#84CC16"/>
+            <circle cx="38" cy="36" r="4" fill="#FACC15"/><circle cx="62" cy="36" r="4" fill="#FACC15"/>
+            <circle cx="38" cy="36" r="2" fill="#0F172A"/><circle cx="62" cy="36" r="2" fill="#0F172A"/>
+            <path d="M33 62 L27 77 M67 62 L73 77" stroke="#84CC16" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="27" cy="78" r="2.5" fill="#BEF264"/><circle cx="73" cy="78" r="2.5" fill="#BEF264"/>
+          </svg>`;
+        case 'medaka':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M74 50 L92 38 L92 62 Z" fill="#FDBA74"/>
+            <path d="M62 41 L70 30 L72 42 Z" fill="#FB923C"/>
+            <path d="M54 58 L70 67 L72 56 Z" fill="#FDBA74"/>
+            <ellipse cx="45" cy="50" rx="31" ry="11" fill="#F97316"/>
+            <ellipse cx="45" cy="53" rx="28" ry="6" fill="#FFEDD5" opacity="0.85"/>
+            <circle cx="23" cy="48" r="4.5" fill="#FFFFFF"/><circle cx="22.5" cy="48" r="2.5" fill="#0F172A"/>
+          </svg>`;
+        case 'taikouchi':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M50 66 L50 94" stroke="#78350F" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M38 34 Q22 24 34 14 L43 22" fill="none" stroke="#92400E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M62 34 Q78 24 66 14 L57 22" fill="none" stroke="#92400E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M35 45 L18 52 M65 45 L82 52 M37 56 L20 70 M63 56 L80 70" stroke="#78350F" stroke-width="3.5" stroke-linecap="round"/>
+            <ellipse cx="50" cy="48" rx="15" ry="21" fill="#92400E"/>
+            <path d="M50 32 L50 67" stroke="#451A03" stroke-width="1.5"/>
+            <circle cx="50" cy="27" r="6" fill="#78350F"/>
+          </svg>`;
+        case 'kabutoebi':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M46 66 Q38 82 32 93 M54 66 Q62 82 68 93" stroke="#A16207" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <path d="M44 50 L56 50 L54 68 L46 68 Z" fill="#CA8A04"/>
+            <path d="M24 44 C24 18, 76 18, 76 44 C76 54, 62 52, 50 47 C38 52, 24 54, 24 44 Z" fill="#854D0E"/>
+            <path d="M50 22 L50 46" stroke="#FEF08A" stroke-width="1.5" opacity="0.6"/>
+            <circle cx="45" cy="28" r="2.2" fill="#0F172A"/><circle cx="55" cy="28" r="2.2" fill="#0F172A"/>
+          </svg>`;
+        case 'akiakane':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <ellipse cx="27" cy="38" rx="22" ry="5.5" transform="rotate(-14 27 38)" fill="#E0F2FE" stroke="#38BDF8" stroke-width="1.5"/>
+            <ellipse cx="73" cy="38" rx="22" ry="5.5" transform="rotate(14 73 38)" fill="#E0F2FE" stroke="#38BDF8" stroke-width="1.5"/>
+            <ellipse cx="29" cy="49" rx="19" ry="5" transform="rotate(10 29 49)" fill="#E0F2FE" stroke="#38BDF8" stroke-width="1.5"/>
+            <ellipse cx="71" cy="49" rx="19" ry="5" transform="rotate(-10 71 49)" fill="#E0F2FE" stroke="#38BDF8" stroke-width="1.5"/>
+            <rect x="47" y="34" width="6" height="52" rx="3" fill="#DC2626"/>
+            <path d="M47 45 H53 M47 55 H53 M47 65 H53 M47 75 H53" stroke="#7F1D1D" stroke-width="1.5"/>
+            <ellipse cx="50" cy="34" rx="6.5" ry="9" fill="#EA580C"/>
+            <circle cx="46" cy="23" r="4.5" fill="#B91C1C"/><circle cx="54" cy="23" r="4.5" fill="#B91C1C"/>
+          </svg>`;
+        case 'kobaneinago':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M52 54 L72 28 L86 68" fill="none" stroke="#65A30D" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <ellipse cx="48" cy="54" rx="28" ry="9" transform="rotate(-8 48 54)" fill="#84CC16"/>
+            <path d="M32 49 L76 46 L72 54 L32 54 Z" fill="#A16207" opacity="0.85"/>
+            <circle cx="22" cy="52" r="8" fill="#65A30D"/>
+            <path d="M18 45 L8 34 M21 44 L14 31" stroke="#4D7C0F" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="20" cy="50" r="2.2" fill="#0F172A"/>
+            <path d="M28 60 L24 72 M40 60 L38 72" stroke="#4D7C0F" stroke-width="3" stroke-linecap="round"/>
+          </svg>`;
+        case 'chusagi':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M46 66 L44 92 M54 66 L58 92" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="52" cy="54" rx="18" ry="13" transform="rotate(-15 52 54)" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+            <path d="M40 48 Q28 34 38 20" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
+            <path d="M40 48 Q28 34 38 20" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="39" cy="18" r="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+            <path d="M34 17 L16 19 L34 21 Z" fill="#F59E0B"/>
+            <circle cx="37" cy="17" r="1.5" fill="#0F172A"/>
+          </svg>`;
+        case 'omodaka':
+          return `<svg viewBox="0 0 100 100" class="${cls}">
+            <path d="M38 56 L38 92 M64 46 L64 92" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/>
+            <path d="M38 22 L16 68 L38 54 L60 68 Z" fill="#22C55E" stroke="#15803D" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="64" cy="30" r="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+            <circle cx="56" cy="42" r="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+            <circle cx="72" cy="42" r="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+            <circle cx="64" cy="38" r="4" fill="#FACC15"/>
+          </svg>`;
+        default:
+          return '';
+      }
+    }
+
+    // 1〜12月観察カレンダーHTML
+    function renderMonthsBar(activeMonths, compact = false) {
+      let html = '';
+      if (!compact) {
+        html += `<p class="text-[10px] font-extrabold text-stone-500 mb-1">📅 田んぼで観察しやすい月（オレンジ色が適期）</p>`;
+      }
+      html += `<div class="grid grid-cols-12 gap-0.5 bg-stone-200/80 p-0.5 rounded-md border border-stone-300/60">`;
+      for (let m = 1; m <= 12; m++) {
+        const active = activeMonths.includes(m);
+        html += `<div class="text-center font-black leading-none py-1 rounded-[3px] ${compact ? 'text-[8px]' : 'text-[10px]'} ${active ? 'bg-orange-500 text-white' : 'bg-white/75 text-stone-400'}">${m}</div>`;
+      }
+      html += `</div>`;
+      return html;
+    }
+
+    // =========================================================================
+    // 3. アプリ状態（データ）
+    // =========================================================================
+    const state = {
+      viewMode: 'single', // 'single' | 'showcase'
+      activeTab: 'home', // 'home' | 'encyclopedia' | 'camera' | 'ranking'
+      habitatFilter: 'すべて',
+      checkInDays: 72,
+      checkedInToday: false,
+      isCheckingIn: false,
+      scanState: 'idle', // 'idle' | 'scanning' | 'result'
+      scannedId: null,
+      isNewDiscovery: false,
+      selectedCreatureId: null,
+      isEditingMemo: false,
+      stampDays: [
+        { day: '月', date: '7/13', stamped: true, icon: '🐸' },
+        { day: '火', date: '7/14', stamped: true, icon: '🌱' },
+        { day: '水', date: '7/15', stamped: true, icon: '🐟' },
+        { day: '木', date: '7/16', stamped: true, icon: '🐸' },
+        { day: '金', date: '7/17', stamped: true, icon: '🌱' },
+        { day: '土', date: '7/18', stamped: true, icon: '🦋' },
+        { day: '今日', date: '7/19', stamped: false, icon: '✨' }
+      ],
+      creatures: [
+        {
+          id: 'tonosamagaeru',
+          name: 'トノサマガエル',
+          habitat: '水の中',
+          rarity: 1,
+          points: 3,
+          activeMonths: [4,5,6,7,8,9,10],
+          discovered: true,
+          memo: '背中の真ん中にまっすぐな線があった！大きくジャンプしたよ。（たこたろう）',
+          identifyTip: '背中の両側線が目の後ろでも直線的。後ろ足が長くスマートでお腹は白くツルツルだよ。',
+          trivia: '稲を食べる害虫（ウンカやバッタ）をたくさん食べてくれる、多古米づくりの頼もしい味方！',
+          bgGradient: 'from-green-100 to-emerald-200'
+        },
+        {
+          id: 'amagaeru',
+          name: 'ニホンアマガエル',
+          habitat: '水の中',
+          rarity: 1,
+          points: 3,
+          activeMonths: [4,5,6,7,8,9,10],
+          discovered: true,
+          memo: '目から鼻先まで黒い線があるのを確認！葉っぱにペタッとくっついてた。（ママ）',
+          identifyTip: '目から鼻先にかけて黒い帯があるのが特徴！吸盤で稲の葉にのぼるよ。',
+          trivia: '雨が降る前に鳴くことから、昔から農家さんの天気予報として親しまれてきたよ。',
+          bgGradient: 'from-lime-100 to-green-200'
+        },
+        {
+          id: 'medaka',
+          name: 'メダカ',
+          habitat: '水の中',
+          rarity: 2,
+          points: 3,
+          activeMonths: [4,5,6,7,8,9,10],
+          discovered: true,
+          memo: '尾びれがうちわみたいに四角くて小さくてかわいかった！（たこたろう）',
+          identifyTip: '背びれが体の後ろ側につき、尾びれが切れ込まず「うちわ状」なのがポイント！',
+          trivia: 'ボウフラ（カの幼虫）を食べてくれる、キレイな水路の大切な住人だよ。',
+          bgGradient: 'from-orange-100 to-amber-200'
+        },
+        {
+          id: 'taikouchi',
+          name: 'タイコウチ',
+          habitat: '水の中',
+          rarity: 4,
+          points: 5,
+          activeMonths: [5,6,7,8,9],
+          discovered: false,
+          memo: '',
+          identifyTip: 'カマキリのような前足と、お尻の長い呼吸管（シュノーケル）が特徴！水草の多い隅を探そう。',
+          trivia: '前足を動かす姿が「太鼓を打つ様子」に似ていることから名前がついたんだって！',
+          bgGradient: 'from-amber-100 to-orange-200'
+        },
+        {
+          id: 'kabutoebi',
+          name: 'カブトエビ',
+          habitat: '水の中',
+          rarity: 4,
+          points: 5,
+          activeMonths: [5,6,7],
+          discovered: false,
+          memo: '',
+          identifyTip: '大きな丸い甲羅と2本の長い尾を持つ「生きた化石」。田植え後の水が張られた田んぼにいるよ！',
+          trivia: '泥をかき混ぜて雑草の芽を食べてくれる、農薬を減らすお米づくりの強い味方だよ。',
+          bgGradient: 'from-purple-100 to-indigo-200'
+        },
+        {
+          id: 'akiakane',
+          name: 'アキアカネ',
+          habitat: 'イネ・アゼ',
+          rarity: 1,
+          points: 3,
+          activeMonths: [6,7,8,9,10,11],
+          discovered: true,
+          memo: '秋になると真っ赤になるトンボ！稲の穂の上をスイスイ飛んでいた。（パパ）',
+          identifyTip: 'オスは秋に腹部が真っ赤になるよ（ナツアカネは頭や胸まで真っ赤になるのが違い）。',
+          trivia: '春に田んぼで生まれ、夏は涼しい山へ移動し、秋にまた多古町の田んぼへ戻ってくるよ！',
+          bgGradient: 'from-red-100 to-orange-200'
+        },
+        {
+          id: 'kobaneinago',
+          name: 'コバネイナゴ',
+          habitat: 'イネ・アゼ',
+          rarity: 2,
+          points: 3,
+          activeMonths: [6,7,8,9,10,11],
+          discovered: false,
+          memo: '',
+          identifyTip: '目の後ろに黒い筋があり、おしりより少し短い茶色い羽を持つバッタ。あぜの草むらを探そう！',
+          trivia: '昔から日本の田んぼにたくさん住んでいて、郷土料理としても親しまれてきた昆虫だよ。',
+          bgGradient: 'from-lime-100 to-emerald-200'
+        },
+        {
+          id: 'chusagi',
+          name: 'チュウサギ',
+          habitat: '野鳥',
+          rarity: 3,
+          points: 4,
+          activeMonths: [4,5,6,7,8,9],
+          discovered: false,
+          memo: '',
+          identifyTip: '全身が真っ白で長い首と足を持つ鳥。田んぼの水辺でじっとしてカエルなどをねらうよ！',
+          trivia: '田んぼにサギがやってくるのは、エサになる生き物がたくさんいる豊かな環境の証拠だよ。',
+          bgGradient: 'from-slate-100 to-sky-200'
+        },
+        {
+          id: 'omodaka',
+          name: 'オモダカ',
+          habitat: '植物',
+          rarity: 2,
+          points: 3,
+          activeMonths: [7,8,9],
+          discovered: false,
+          memo: '',
+          identifyTip: '矢じり（やじり）のようなユニークな形の葉っぱと、夏に3枚花びらの白い花を咲かせるよ！',
+          trivia: '特徴的な葉の形から、昔の武将の家紋にもよく使われた縁起の良い水辺の植物だよ。',
+          bgGradient: 'from-emerald-100 to-teal-200'
+        }
+      ],
+      rivals: [
+        { id: 'r1', name: 'こめっこ隊（小5・あおいくん）', district: '中村地区', days: 72, count: 6, points: 93 },
+        { id: 'r2', name: 'あじさいファーム（小4・ひなた）', district: '多古地区', days: 68, count: 5, points: 86 },
+        { id: 'r3', name: 'くりもと探検隊（小2・れんくん）', district: '久賀地区', days: 67, count: 4, points: 79 },
+        { id: 'r4', name: 'お米マイスターズ（小6・ゆうと）', district: '常磐地区', days: 60, count: 4, points: 72 }
+      ]
+    };
+
+    // ポイント・順位計算ヘルパー
+    function getStats() {
+      const discovered = state.creatures.filter(c => c.discovered);
+      const creaturePoints = discovered.reduce((sum, c) => sum + c.points, 0);
+      const totalPoints = state.checkInDays + creaturePoints;
+
+      const list = [
+        ...state.rivals.map(r => ({ ...r, isUser: false })),
+        {
+          id: 'user',
+          name: 'たこたろう（小3）＆パパ・ママ',
+          district: '染井地区',
+          days: state.checkInDays,
+          count: discovered.length,
+          points: totalPoints,
+          isUser: true
+        }
+      ].sort((a, b) => b.points - a.points);
+
+      const userIdx = list.findIndex(x => x.isUser);
+      const userRank = userIdx + 1;
+      const above = userIdx > 0 ? list[userIdx - 1] : null;
+      const toNext = above ? above.points - totalPoints + 1 : 0;
+
+      return { discovered, creaturePoints, totalPoints, list, userRank, above, toNext };
+    }
+
+    // トースト通知
+    let toastTimer = null;
+    function showToast(pts, title, sub) {
+      const root = document.getElementById('toast-root');
+      root.innerHTML = `
+        <div class="bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-stone-900 rounded-2xl p-2.5 shadow-xl border-2 border-white flex items-center gap-2.5 animate-pop-in">
+          <div class="bg-white text-amber-600 font-black text-sm px-2.5 py-1 rounded-xl shrink-0 shadow-inner">${pts}</div>
+          <div class="min-w-0 flex-1">
+            <p class="font-black text-xs truncate">${title}</p>
+            <p class="text-[10px] font-bold text-stone-800 truncate">${sub}</p>
+          </div>
+          <span class="text-lg shrink-0">✨</span>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => root.classList.add('hidden'), 3200);
+    }
+
+    // =========================================================================
+    // 4. インタラクション関数
+    // =========================================================================
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      const bSingle = document.getElementById('btn-mode-single');
+      const bShow = document.getElementById('btn-mode-showcase');
+      if (mode === 'single') {
+        bSingle.className = 'px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition bg-green-700 text-white shadow-sm';
+        bShow.className = 'px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition text-stone-600 hover:bg-stone-100';
+      } else {
+        bShow.className = 'px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition bg-amber-500 text-stone-950 shadow-sm';
+        bSingle.className = 'px-4 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 transition text-stone-600 hover:bg-stone-100';
+      }
+      render();
+    }
+
+    function setTab(tab) {
+      state.activeTab = tab;
+      if (tab !== 'camera') state.scanState = 'idle';
+      render();
+    }
+
+    function setHabitat(cat) {
+      state.habitatFilter = cat;
+      render();
+    }
+
+    function handleCheckIn() {
+      if (state.checkedInToday || state.isCheckingIn) return;
+      state.isCheckingIn = true;
+      render();
+      setTimeout(() => {
+        state.isCheckingIn = false;
+        state.checkedInToday = true;
+        state.checkInDays += 1;
+        state.stampDays[state.stampDays.length - 1] = { day: '今日', date: '7/19', stamped: true, icon: '🐸' };
+        showToast('+1 pt', '田んぼチェックイン完了！', '今日も観察えらい！継続は力なりだね🌱');
+        render();
+      }, 650);
+    }
+
+    function startScan(creatureId) {
+      const target = state.creatures.find(c => c.id === creatureId) || state.creatures.find(c => !c.discovered);
+      if (!target) return;
+      state.activeTab = 'camera';
+      state.scanState = 'scanning';
+      state.scannedId = target.id;
+      render();
+
+      setTimeout(() => {
+        const already = target.discovered;
+        state.isNewDiscovery = !already;
+        state.scanState = 'result';
+        if (!already) {
+          target.discovered = true;
+          target.memo = 'シルエットが解除された！田んぼでじっくり観察できたよ！（たこたろう＆パパ）';
+          showToast(`+${target.points} pt`, `シルエット解除！「${target.name}」`, `図鑑がカラーになったよ！（★${target.rarity}）`);
+        }
+        render();
+      }, 1200);
+    }
+
+    function openDetail(id) {
+      state.selectedCreatureId = id;
+      state.isEditingMemo = false;
+      renderModal();
+    }
+
+    function closeDetail() {
+      state.selectedCreatureId = null;
+      state.isEditingMemo = false;
+      document.getElementById('modal-root').classList.add('hidden');
+    }
+
+    function startEditMemo() {
+      state.isEditingMemo = true;
+      renderModal();
+    }
+
+    function saveMemo() {
+      const el = document.getElementById('memo-textarea');
+      const target = state.creatures.find(c => c.id === state.selectedCreatureId);
+      if (target && el) {
+        target.memo = el.value;
+      }
+      state.isEditingMemo = false;
+      showToast('保存済', '親子の観察メモを更新しました', 'またいつでも書き加えられるよ📝');
+      renderModal();
+    }
+
+    function scanFromModal(id) {
+      closeDetail();
+      startScan(id);
+    }
+
+    // =========================================================================
+    // 5. 各スマホ画面の描画関数
+    // =========================================================================
+    function renderPhone(tab, isShowcase = false, label = '') {
+      const stats = getStats();
+      const currentTab = isShowcase ? tab : state.activeTab;
+
+      // PCはコンパクトなスマホ枠、スマホ実機は全幅で自然に表示
+      const frameClass = isShowcase
+        ? 'w-[295px] h-[595px] rounded-[2rem] border-[6px] border-stone-800 shadow-xl'
+        : 'w-full h-[100dvh] sm:w-[365px] sm:h-[650px] sm:rounded-[2.2rem] sm:border-[6px] sm:border-stone-800 sm:shadow-2xl';
+
+      let mainHtml = '';
+
+      // --- TAB 1: ホーム画面 ---
+      if (currentTab === 'home') {
+        mainHtml = `
+          <section class="bg-white rounded-2xl p-3 shadow-sm border border-green-100">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                ${ICONS.pin} 多古町・染井マイ田んぼ内
+              </span>
+              <span class="text-[10px] font-bold text-stone-400">1日1回 +1pt</span>
+            </div>
+            <h2 class="font-black text-xs text-stone-800 mb-2">今日の田んぼパトロール記録</h2>
+            <div class="bg-[#F4F8F1] rounded-xl p-2 mb-2.5 border border-green-200/70">
+              <div class="grid grid-cols-7 gap-1 text-center">
+                ${state.stampDays.map(d => `
+                  <div class="flex flex-col items-center">
+                    <span class="text-[9px] font-bold text-stone-500 mb-0.5">${d.day}</span>
+                    <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs ${d.stamped ? 'bg-white border-2 border-green-500 shadow-sm' : 'bg-stone-200/70 border border-dashed border-stone-300 text-stone-400'}">
+                      ${d.stamped ? d.icon : '？'}
+                    </div>
+                    <span class="text-[8px] text-stone-400 mt-0.5">${d.date}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <button
+              ${isShowcase ? '' : 'onclick="handleCheckIn()"'}
+              ${state.checkedInToday || state.isCheckingIn ? 'disabled' : ''}
+              class="w-full py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition shadow-sm ${
+                state.checkedInToday
+                  ? 'bg-stone-100 text-emerald-700 border border-emerald-200 shadow-none'
+                  : 'bg-gradient-to-r from-[#4CAF50] to-[#2E7D32] text-white active:scale-[0.98]'
+              }"
+            >
+              ${state.isCheckingIn ? '⏳ GPSで位置情報を確認中...' : state.checkedInToday ? `${ICONS.check} 今日のチェックイン完了！（+1pt済）` : '☀️ 今日の田んぼチェックイン！ (+1pt)'}
+            </button>
+          </section>
+
+          <section class="bg-gradient-to-r from-amber-50 to-yellow-100/80 rounded-2xl p-2.5 border border-amber-200">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-black text-amber-900">✨ 季節のフィールドワークミッション</span>
+              <button ${isShowcase ? '' : 'onclick="setTab(\'encyclopedia\')"'} class="text-[10px] font-extrabold text-green-700">図鑑へ ›</button>
+            </div>
+            <div class="bg-white/95 rounded-xl p-2 flex items-start justify-between gap-2 border border-amber-200/70 mb-1.5">
+              <div>
+                <p class="font-extrabold text-[10.5px] text-stone-800">黒シルエット解除チャレンジ！</p>
+                <p class="text-[9.5px] text-stone-600 mt-0.5">初夏の水路で「タイコウチ」や「カブトエビ」を見つけよう</p>
+              </div>
+              <span class="bg-amber-400 text-stone-900 text-[9px] font-black px-1.5 py-0.5 rounded shrink-0">+5pt</span>
+            </div>
+            <div class="bg-white/95 rounded-xl p-2 flex items-start justify-between gap-2 border border-amber-200/70">
+              <div>
+                <p class="font-extrabold text-[10.5px] text-stone-800">7日連続！田んぼパトロール</p>
+                <p class="text-[9.5px] text-stone-600 mt-0.5">毎日ログインしてスタンプカードを埋めよう</p>
+              </div>
+              <span class="bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded shrink-0">毎日+1pt</span>
+            </div>
+          </section>
+
+          <section class="bg-white rounded-2xl p-2.5 shadow-sm border border-stone-100">
+            <h3 class="font-black text-[11px] text-stone-800 mb-1.5">📣 多古町のみんなの発見ニュース</h3>
+            <div class="bg-stone-50 rounded-xl p-2 border border-stone-100 text-[10px]">
+              <div class="flex justify-between">
+                <span class="font-bold text-stone-800">こめっこ隊（中村地区）</span>
+                <span class="text-[9px] text-stone-400">25分前</span>
+              </div>
+              <p class="text-emerald-700 font-extrabold mt-0.5">「カブトエビ」のシルエットを解除！</p>
+              <p class="mt-1 bg-amber-50 border border-amber-200/80 rounded-lg p-1.5 text-[9.5px] text-amber-950">
+                👨‍🌾 農家 佐藤さん：カブトエビがいる田んぼは最高のお米が育つよ！
+              </p>
+            </div>
+          </section>
+        `;
+      }
+
+      // --- TAB 2: 生き物図鑑画面 ---
+      else if (currentTab === 'encyclopedia') {
+        const categories = [
+          { key: 'すべて', label: 'すべて' },
+          { key: '水の中', label: '💧水の中' },
+          { key: 'イネ・アゼ', label: '🌾イネ・アゼ' },
+          { key: '野鳥', label: '🕊️野鳥' },
+          { key: '植物', label: '🌿植物' }
+        ];
+        const filtered = isShowcase
+          ? state.creatures.slice(0, 6)
+          : state.creatures.filter(c => state.habitatFilter === 'すべて' || c.habitat === state.habitatFilter);
+
+        mainHtml = `
+          <div class="bg-white rounded-2xl p-2.5 shadow-sm border border-green-100 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <h2 class="font-black text-xs text-stone-800">📖 みっけシート生き物図鑑</h2>
+              <span class="text-[10px] font-black text-green-700 bg-green-100 px-2 py-0.5 rounded-full">
+                発見 ${stats.discovered.length} / ${state.creatures.length} 種
+              </span>
+            </div>
+            <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden border border-stone-200">
+              <div class="h-full bg-gradient-to-r from-green-400 to-emerald-600 transition-all duration-500" style="width:${(stats.discovered.length / state.creatures.length) * 100}%"></div>
+            </div>
+            <div class="flex gap-1 overflow-x-auto no-scrollbar pt-0.5">
+              ${categories.map(cat => {
+                const active = (isShowcase ? 'すべて' : state.habitatFilter) === cat.key;
+                return `<button ${isShowcase ? '' : `onclick="setHabitat('${cat.key}')"`} class="px-2 py-1 rounded-lg text-[9.5px] font-extrabold whitespace-nowrap shrink-0 transition ${active ? 'bg-green-700 text-white' : 'bg-stone-100 text-stone-600'}">${cat.label}</button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            ${filtered.map(c => `
+              <button ${isShowcase ? '' : `onclick="openDetail('${c.id}')"`} class="rounded-2xl p-2 text-left border flex flex-col justify-between transition ${c.discovered ? 'bg-white border-green-300 shadow-sm' : 'bg-stone-100 border-dashed border-stone-300'}">
+                <div class="flex items-center justify-between w-full mb-1">
+                  <span class="text-[9px] font-black text-amber-600">${'★'.repeat(c.rarity)}</span>
+                  <span class="text-[8.5px] font-black px-1.5 py-0.5 rounded-full ${c.discovered ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-800 text-amber-300'}">
+                    ${c.discovered ? '発見済' : `+${c.points}pt`}
+                  </span>
+                </div>
+                <div class="w-full h-16 rounded-xl flex items-center justify-center mb-1.5 relative ${c.discovered ? `bg-gradient-to-br ${c.bgGradient}` : 'bg-stone-200 border border-stone-300/60'}">
+                  ${getCreatureSvg(c.id, !c.discovered, 'w-12 h-12')}
+                  ${!c.discovered ? `<span class="absolute bottom-1 right-1 bg-stone-800/85 text-white text-[8px] font-black px-1 py-0.5 rounded">？正体は</span>` : ''}
+                </div>
+                <div class="space-y-1 w-full">
+                  <p class="font-black text-[10.5px] text-stone-800 truncate">${c.discovered ? c.name : '？？？？'}</p>
+                  ${renderMonthsBar(c.activeMonths, true)}
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      // --- TAB 3: AIカメラ登録画面 ---
+      else if (currentTab === 'camera') {
+        const scanned = state.creatures.find(c => c.id === state.scannedId);
+        let viewfinderInner = '';
+
+        if (isShowcase || state.scanState === 'idle') {
+          viewfinderInner = `
+            <div class="text-center space-y-2 z-10">
+              <div class="w-11 h-11 bg-white/10 rounded-full flex items-center justify-center mx-auto text-amber-300">${ICONS.camera}</div>
+              <p class="text-[10.5px] font-bold text-stone-200 leading-snug">
+                見つけた生き物を撮影すると<br/>AIが自動判定して図鑑に登録！
+              </p>
+              <button ${isShowcase ? '' : `onclick="startScan('${(state.creatures.find(c => !c.discovered) || state.creatures[0]).id}')"`} class="bg-amber-400 text-stone-950 font-black text-[10.5px] px-3.5 py-1.5 rounded-full shadow">
+                📸 撮影してAI判定！
+              </button>
+            </div>
+          `;
+        } else if (state.scanState === 'scanning') {
+          viewfinderInner = `
+            <div class="absolute left-3 right-3 h-0.5 bg-amber-400 shadow-[0_0_8px_#fbbf24] animate-scan-line"></div>
+            <div class="text-center space-y-2 z-10">
+              <div class="w-9 h-9 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
+              <p class="font-black text-xs text-amber-300">AI生き物判定＆シルエット照合中...</p>
+            </div>
+          `;
+        } else if (state.scanState === 'result' && scanned) {
+          viewfinderInner = `
+            <div class="w-full h-full flex flex-col items-center justify-center text-center z-10 bg-stone-900/95 animate-pop-in">
+              <span class="bg-amber-400 text-stone-950 text-[9.5px] font-black px-2 py-0.5 rounded-full mb-1.5">
+                ${state.isNewDiscovery ? `✨ シルエット解除！ +${scanned.points}pt` : 'すでに解除済みの生き物だよ！'}
+              </span>
+              <div class="bg-white rounded-xl p-1.5 mb-1">
+                ${getCreatureSvg(scanned.id, false, 'w-12 h-12')}
+              </div>
+              <h3 class="text-sm font-black text-white">${scanned.name}</h3>
+              <div class="flex gap-2 mt-2">
+                <button onclick="state.scanState='idle';render();" class="bg-white/20 text-white text-[10px] font-bold px-3 py-1 rounded-lg">戻る</button>
+                <button onclick="state.scanState='idle';setTab('encyclopedia');openDetail('${scanned.id}');" class="bg-green-500 text-white text-[10px] font-black px-3 py-1 rounded-lg">図鑑で見る</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const demoTargets = ['kabutoebi', 'taikouchi', 'chusagi', 'omodaka'];
+        mainHtml = `
+          <div class="bg-white rounded-2xl p-3 shadow-sm border border-green-100">
+            <h2 class="font-black text-xs text-stone-800 mb-0.5">📷 AI生き物カメラ登録</h2>
+            <p class="text-[10px] text-stone-600 mb-2">
+              黒いシルエットを撮影して解除すると初回ボーナス <strong class="text-green-700">+3〜5pt</strong>！
+            </p>
+            <div class="relative bg-stone-900 rounded-xl overflow-hidden h-40 flex flex-col items-center justify-center text-white p-3 border-2 border-stone-800">
+              <div class="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-amber-400 rounded-tl"></div>
+              <div class="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-amber-400 rounded-tr"></div>
+              <div class="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-amber-400 rounded-bl"></div>
+              <div class="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-amber-400 rounded-br"></div>
+              ${viewfinderInner}
+            </div>
+
+            <div class="mt-2.5 pt-2 border-t border-stone-100">
+              <p class="text-[10px] font-extrabold text-stone-700 mb-1.5">🧪 タップして撮影＆シルエット解除を体験</p>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${demoTargets.map(id => {
+                  const c = state.creatures.find(x => x.id === id);
+                  return `
+                    <button ${isShowcase ? '' : `onclick="startScan('${c.id}')"`} class="p-1.5 rounded-xl border text-left flex items-center gap-1.5 transition ${c.discovered ? 'bg-stone-50 border-stone-200' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100'}">
+                      <div class="w-8 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
+                        ${getCreatureSvg(c.id, !c.discovered, 'w-6 h-6')}
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <p class="text-[9.5px] font-extrabold text-stone-800 truncate">${c.discovered ? c.name : `${c.habitat}の影`}</p>
+                        <span class="inline-block text-[8.5px] font-black px-1 rounded ${c.discovered ? 'bg-stone-200 text-stone-600' : 'bg-amber-400 text-stone-900'}">${c.discovered ? '解除済' : `+${c.points}pt`}</span>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-300 rounded-2xl p-2.5 flex items-start gap-2 text-amber-950">
+            <span class="text-amber-600 shrink-0 mt-0.5">${ICONS.alert}</span>
+            <p class="text-[9.5px] leading-snug font-bold">
+              <strong>安全ガイド：</strong>田んぼの中へ勝手に入ったり、用水路に近づきすぎないようにしよう。あぜ道から親子で安全に観察してね。
+            </p>
+          </div>
+        `;
+      }
+
+      // --- TAB 4: ランキング画面 ---
+      else if (currentTab === 'ranking') {
+        mainHtml = `
+          <div class="bg-gradient-to-br from-amber-400 via-yellow-400 to-amber-500 rounded-2xl p-3 text-stone-900 shadow-sm border border-amber-300">
+            <div class="inline-flex items-center gap-1 bg-stone-900 text-amber-300 text-[9px] font-black px-2 py-0.5 rounded-full mb-1">
+              🏆 多古米グランプリ当日 W表彰連動
+            </div>
+            <h2 class="font-black text-xs">生き物図鑑ポイント部門 ランキング</h2>
+            <p class="text-[9.5px] font-bold text-stone-800 mt-0.5">
+              「訪問日数(1pt/日)」＋「発見ボーナス」の合計ポイントで表彰！
+            </p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-2 shadow-sm border border-stone-100 space-y-1.5">
+            ${stats.list.map((entry, idx) => {
+              const rank = idx + 1;
+              const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}位`;
+              return `
+                <div class="p-2 rounded-xl flex items-center justify-between gap-2 ${entry.isUser ? 'bg-gradient-to-r from-green-50 to-emerald-100/90 border-2 border-green-500' : 'bg-stone-50 border border-stone-100'}">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <div class="w-7 h-7 rounded-lg flex items-center justify-center font-black shrink-0 ${rank <= 3 ? 'bg-amber-100 text-sm' : 'bg-white text-stone-600 text-[10px] border border-stone-200'}">${medal}</div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1">
+                        <p class="font-extrabold text-[10.5px] text-stone-800 truncate">${entry.name}</p>
+                        ${entry.isUser ? '<span class="bg-green-600 text-white text-[8px] font-black px-1 rounded shrink-0">あなた</span>' : ''}
+                      </div>
+                      <p class="text-[9px] font-medium text-stone-500">${entry.district} • 観察${entry.days}日 / 図鑑${entry.count}種</p>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <span class="text-sm font-black text-stone-900">${entry.points}</span>
+                    <span class="text-[9px] font-bold text-stone-500">pt</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      // ナビゲーションボタン
+      const navItems = [
+        { id: 'home', label: 'ホーム', icon: ICONS.home },
+        { id: 'encyclopedia', label: '生き物図鑑', icon: ICONS.book },
+        { id: 'camera', label: 'カメラ登録', icon: ICONS.camera },
+        { id: 'ranking', label: 'ランキング', icon: ICONS.trophyNav }
+      ];
+
+      return `
+        <div class="flex flex-col items-center shrink-0 ${isShowcase ? '' : 'w-full sm:w-auto'}">
+          ${isShowcase ? `<div class="mb-1.5 bg-stone-800 text-white text-[11px] font-black px-3 py-1 rounded-full shadow-sm">${label}</div>` : ''}
+          <div class="bg-[#FAF9F2] flex flex-col overflow-hidden relative ${frameClass}">
+            <!-- ヘッダー（whitespace-nowrap徹底で絶対に途中改行させない1行レイアウト） -->
+            <header class="bg-gradient-to-br from-[#2E7D32] via-[#388E3C] to-[#4CAF50] text-white pt-2.5 pb-2.5 px-2.5 rounded-b-2xl shadow-sm shrink-0 z-10">
+              <div class="flex items-center justify-between gap-1 mb-1.5">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="bg-amber-300 text-green-950 text-[8.5px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0">多古米GP連動</span>
+                  <h1 class="text-[11px] font-black tracking-tight whitespace-nowrap">🌾 たこまい生き物図鑑</h1>
+                </div>
+                <button ${isShowcase ? '' : `onclick="setTab('ranking')"`} class="bg-white/20 hover:bg-white/30 transition px-2 py-0.5 rounded-full text-[9.5px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
+                  <span class="text-amber-300">${ICONS.trophy}</span>
+                  <span>現在${stats.userRank}位</span>
+                </button>
+              </div>
+
+              <div class="bg-white/95 text-stone-800 rounded-xl p-2 flex items-center justify-between gap-2 shadow-sm">
+                <div class="min-w-0">
+                  <p class="font-extrabold text-[11px] text-stone-800 truncate">🧢 たこたろう（小3）＆ パパ・ママ</p>
+                  <div class="flex items-center gap-1.5 mt-0.5 text-[9.5px] text-stone-600 font-bold">
+                    <span>📅 訪問 ${state.checkInDays}pt</span>
+                    <span>＋</span>
+                    <span>📖 図鑑 ${stats.creaturePoints}pt</span>
+                  </div>
+                  ${stats.above
+                    ? `<p class="text-[9.5px] font-extrabold text-orange-600 mt-0.5">🔥 あと <span class="underline">${stats.toNext}pt</span> で ${stats.userRank - 1}位にアップ！</p>`
+                    : `<p class="text-[9.5px] font-extrabold text-amber-600 mt-0.5">👑 現在トップ！全種コンプを目指そう！</p>`
+                  }
+                </div>
+                <div class="bg-gradient-to-b from-amber-300 to-amber-400 border border-amber-500/30 rounded-xl px-2.5 py-1 text-center shrink-0">
+                  <span class="block text-[8px] font-extrabold text-amber-950 leading-none">合計pt</span>
+                  <div class="flex items-baseline justify-center gap-0.5 mt-0.5">
+                    <span class="text-base font-black text-stone-900 leading-none">${stats.totalPoints}</span>
+                    <span class="text-[9px] font-extrabold text-amber-950">pt</span>
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <!-- メインエリア -->
+            <main class="flex-1 overflow-y-auto px-2.5 pt-2.5 pb-4 space-y-2.5">
+              ${mainHtml}
+            </main>
+
+            <!-- ボトムナビ -->
+            <nav class="bg-white border-t border-stone-200 px-1.5 py-1.5 flex items-center justify-around shrink-0 z-20">
+              ${navItems.map(n => {
+                const active = currentTab === n.id;
+                return `
+                  <button ${isShowcase ? '' : `onclick="setTab('${n.id}')"`} class="flex flex-col items-center justify-center py-0.5 px-2.5 rounded-xl relative ${active ? 'text-green-700' : 'text-stone-400'}">
+                    ${active ? '<span class="absolute -top-1.5 w-6 h-0.5 bg-green-600 rounded-full"></span>' : ''}
+                    ${n.icon}
+                    <span class="text-[9.5px] mt-0.5 whitespace-nowrap ${active ? 'font-black' : 'font-bold'}">${n.label}</span>
+                  </button>
+                `;
+              }).join('')}
+            </nav>
+          </div>
+        </div>
+      `;
+    }
+
+    // モーダル描画
+    function renderModal() {
+      const root = document.getElementById('modal-root');
+      const c = state.creatures.find(x => x.id === state.selectedCreatureId);
+      if (!c) {
+        root.classList.add('hidden');
+        return;
+      }
+
+      root.innerHTML = `
+        <div class="bg-white w-full sm:max-w-[345px] max-h-[88vh] rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col animate-pop-in">
+          <div class="p-4 relative flex flex-col items-center text-center ${c.discovered ? `bg-gradient-to-br ${c.bgGradient}` : 'bg-stone-200'}">
+            <button onclick="closeDetail()" class="absolute top-3 right-3 w-7 h-7 bg-white/85 rounded-full flex items-center justify-center text-stone-700 shadow-sm">${ICONS.close}</button>
+            <span class="bg-white/90 text-stone-800 text-[9.5px] font-black px-2 py-0.5 rounded-full mb-2">${c.habitat} • レア度 ${'★'.repeat(c.rarity)}</span>
+            <div class="bg-white/75 rounded-2xl p-2 shadow-inner">${getCreatureSvg(c.id, !c.discovered, 'w-20 h-20')}</div>
+            <h3 class="text-base font-black text-stone-900 mt-2">${c.discovered ? c.name : '？？？？（未発見シルエット）'}</h3>
+          </div>
+
+          <div class="p-3.5 overflow-y-auto space-y-2.5 text-[11px]">
+            <div class="bg-stone-50 border border-stone-200 rounded-xl p-2">
+              ${renderMonthsBar(c.activeMonths, false)}
+            </div>
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+              <p class="font-black text-emerald-900 mb-0.5">🔍 ${c.discovered ? '見分け方のポイント' : 'このシルエットを探すヒント'}</p>
+              <p class="text-stone-700 leading-snug">${c.identifyTip}</p>
+            </div>
+            ${c.discovered ? `
+              <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                <p class="font-black text-amber-900 mb-0.5">💡 多古町の田んぼ豆知識</p>
+                <p class="text-stone-700 leading-snug">${c.trivia}</p>
+              </div>
+              <div class="bg-green-50/70 border border-green-200 rounded-xl p-2.5">
+                <div class="flex items-center justify-between mb-1">
+                  <p class="font-black text-green-900">❤️ 親子の観察メモ</p>
+                  ${state.isEditingMemo
+                    ? `<button onclick="saveMemo()" class="text-[10px] font-black text-white bg-green-600 px-2.5 py-0.5 rounded-md">保存</button>`
+                    : `<button onclick="startEditMemo()" class="text-[10px] font-bold text-green-700 bg-white px-2 py-0.5 rounded-md border border-green-200">編集</button>`
+                  }
+                </div>
+                ${state.isEditingMemo
+                  ? `<textarea id="memo-textarea" rows="3" class="w-full rounded-lg border border-green-300 p-2 text-[11px] bg-white">${c.memo || ''}</textarea>`
+                  : `<p class="text-stone-700 leading-snug bg-white/90 p-2 rounded-lg border border-green-100">${c.memo || 'まだメモがありません。親子で気づいたことを書いてみよう！'}</p>`
+                }
+              </div>
+            ` : `
+              <button onclick="scanFromModal('${c.id}')" class="w-full py-2.5 bg-gradient-to-r from-green-600 to-emerald-700 text-white font-black rounded-xl shadow flex items-center justify-center gap-1.5">
+                <span>📸 この生き物を撮影してシルエット解除！ (+${c.points}pt)</span>
+              </button>
+            `}
+          </div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+    }
+
+    // 全体レンダリング
+    function render() {
+      const root = document.getElementById('app-root');
+      if (state.viewMode === 'single') {
+        root.innerHTML = renderPhone(state.activeTab, false);
+      } else {
+        root.innerHTML = `
+          <div class="w-full max-w-[1300px] flex flex-wrap xl:flex-nowrap items-center justify-center gap-4 py-2">
+            ${renderPhone('home', true, '① ホーム（1日1ptチェックイン）')}
+            ${renderPhone('encyclopedia', true, '② 生き物図鑑（黒シルエット）')}
+            ${renderPhone('camera', true, '③ AIカメラ登録（影絵解除）')}
+            ${renderPhone('ranking', true, '④ 多古米GP連動ランキング')}
+          </div>
+        `;
+      }
+    }
+
+    // 初期描画
+    window.addEventListener('DOMContentLoaded', render);
+  </script>
+</body>
+</html>
